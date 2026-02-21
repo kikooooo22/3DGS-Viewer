@@ -31,7 +31,7 @@ const Scene = forwardRef((props, ref) => {
                 return entity;
             }
         },
-        addPOI: (name, description, explicitPosition) => {
+        addPOI: (name, description, explicitPosition, existingId = null, existingCamTransform = null) => {
             if (!cameraRef.current || !poiManagerRef.current) return;
 
             let poiPos;
@@ -58,7 +58,7 @@ const Scene = forwardRef((props, ref) => {
                 dummy.setPosition(currentPos);
                 dummy.lookAt(poiPos);
 
-                camTransform = {
+                camTransform = existingCamTransform || {
                     position: { x: currentPos.x, y: currentPos.y, z: currentPos.z },
                     rotation: { x: dummy.getRotation().x, y: dummy.getRotation().y, z: dummy.getRotation().z, w: dummy.getRotation().w }
                 };
@@ -81,14 +81,30 @@ const Scene = forwardRef((props, ref) => {
                 poiPos = new pc.Vec3();
                 poiPos.copy(pos).add(forwardOffset);
 
-                camTransform = {
+                camTransform = existingCamTransform || {
                     position: { x: pos.x, y: pos.y, z: pos.z },
                     rotation: { x: cam.getRotation().x, y: cam.getRotation().y, z: cam.getRotation().z, w: cam.getRotation().w }
                 };
             }
 
-            const data = { id: Date.now(), name, description, camTransform };
+            const id = existingId || crypto.randomUUID();
+            const data = { id, name, description, camTransform };
             return poiManagerRef.current.addPOI(poiPos, data);
+        },
+        loadPOIs: (poiList) => {
+            if (!poiManagerRef.current || !poiList) return;
+            const loadedPois = [];
+            poiList.forEach(poi => {
+                const pos = new pc.Vec3(poi.world_position.x, poi.world_position.y, poi.world_position.z);
+                const newPOI = poiManagerRef.current.addPOI(pos, {
+                    id: poi.id,
+                    name: poi.title,
+                    description: poi.description,
+                    camTransform: poi.cam_transform
+                });
+                loadedPois.push(newPOI);
+            });
+            return loadedPois;
         },
         startPicking: (callback) => {
             if (appRef.current) {
@@ -109,9 +125,37 @@ const Scene = forwardRef((props, ref) => {
                 cam.script.cameraTransition.moveTo(targetPos, targetRot);
             }
         },
-        addKeyframe: () => {
+        addKeyframe: (duration = 2.0, pause = 0.0, easing = 'easeInOut') => {
             if (!cameraRef.current || !tourManagerRef.current) return;
-            return tourManagerRef.current.addKeyframe(cameraRef.current.getPosition(), cameraRef.current.getRotation());
+            return tourManagerRef.current.addKeyframe(cameraRef.current.getPosition(), cameraRef.current.getRotation(), duration, pause, easing);
+        },
+        updateKeyframe: (index, updates) => {
+            if (tourManagerRef.current && tourManagerRef.current.keyframes[index]) {
+                const kf = tourManagerRef.current.keyframes[index];
+                if (updates.duration !== undefined) kf.duration = updates.duration;
+                if (updates.pause !== undefined) kf.pause = updates.pause;
+                if (updates.easing !== undefined) kf.easing = updates.easing;
+            }
+        },
+        getKeyframes: () => {
+            if (tourManagerRef.current) return tourManagerRef.current.getKeyframes();
+            return [];
+        },
+        loadTour: (keyframes, mode = 'loop') => {
+            if (tourManagerRef.current) {
+                tourManagerRef.current.clearKeyframes();
+                keyframes.forEach(kf => {
+                    const pos = new pc.Vec3(kf.position.x, kf.position.y, kf.position.z);
+                    const rot = new pc.Quat(kf.rotation.x, kf.rotation.y, kf.rotation.z, kf.rotation.w);
+                    tourManagerRef.current.addKeyframe(pos, rot, kf.duration, kf.pause || 0.0, kf.easing || 'easeInOut');
+                });
+                tourManagerRef.current.mode = mode;
+            }
+        },
+        setShowPath: (show) => {
+            if (tourManagerRef.current) {
+                tourManagerRef.current.showPath = show;
+            }
         },
         playTour: (mode) => {
             if (tourManagerRef.current) {
@@ -152,7 +196,7 @@ const Scene = forwardRef((props, ref) => {
             elementInput: new pc.ElementInput(canvas),
             graphicsDeviceOptions: {
                 alpha: true,
-                antialias: true,
+                antialias: false, // Fix MSAA Framebuffer Error
                 preserveDrawingBuffer: false,
                 preferWebGl2: true
             }
@@ -350,6 +394,14 @@ const Scene = forwardRef((props, ref) => {
             return null;
         };
 
+        // Export raycast functionality for POIManager occlusion testing
+        app.raycastSplat = (start, end) => {
+            if (splatManagerRef.current && splatManagerRef.current.splatEntity) {
+                return raycastSplat(splatManagerRef.current.splatEntity, start, end);
+            }
+            return null;
+        };
+
         // Use standard input for scene picking
         app.mouse.on(pc.EVENT_MOUSEDOWN, (e) => {
             // Block click if hovering UI
@@ -408,6 +460,9 @@ const Scene = forwardRef((props, ref) => {
                         poiManagerRef.current.createPulse(hitPoint);
                     }
 
+                    // Disable picking immediately before callback to prevent ghost-state if callback throws error
+                    appRef.current.pickingState.active = false;
+
                     if (appRef.current.pickingState.callback) {
                         appRef.current.pickingState.callback(hitPoint);
                     }
@@ -416,10 +471,10 @@ const Scene = forwardRef((props, ref) => {
                     if (props.onHoverPOI) {
                         props.onHoverPOI(null, null);
                     }
+                } else {
+                    // Disable picking even on miss
+                    appRef.current.pickingState.active = false;
                 }
-
-                // Disable picking after one click
-                appRef.current.pickingState.active = false;
 
                 // Hide preview immediately
                 if (poiManagerRef.current) {

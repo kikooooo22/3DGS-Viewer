@@ -10,6 +10,7 @@ export function registerCameraTransition() {
             this.isTransitioning = false;
             this.timer = 0;
             this.duration = 1.0;
+            this.easing = 'easeOut';
         }
 
         update(dt) {
@@ -17,8 +18,24 @@ export function registerCameraTransition() {
 
             this.timer += dt;
             const t = Math.min(this.timer / this.duration, 1.0);
-            // Ease out cubic
-            const alpha = 1 - Math.pow(1 - t, 3);
+
+            let alpha = t;
+            switch (this.easing) {
+                case 'linear':
+                    alpha = t;
+                    break;
+                case 'easeIn':
+                    alpha = t * t * t; // Cubic ease in
+                    break;
+                case 'easeInOut':
+                    // Cubic ease in-out
+                    alpha = t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+                    break;
+                case 'easeOut':
+                default:
+                    alpha = 1 - Math.pow(1 - t, 3); // Cubic ease out
+                    break;
+            }
 
             const currentPos = new pc.Vec3();
             const currentRot = new pc.Quat();
@@ -39,7 +56,7 @@ export function registerCameraTransition() {
             }
         }
 
-        moveTo(position, rotation, duration = 1.5) {
+        moveTo(position, rotation, duration = 1.5, easing = 'easeOut') {
             this.startPosition.copy(this.entity.getPosition());
             this.startRotation.copy(this.entity.getRotation());
 
@@ -54,6 +71,7 @@ export function registerCameraTransition() {
             }
 
             this.duration = duration;
+            this.easing = easing || 'easeOut';
             this.timer = 0;
             this.isTransitioning = true;
         }

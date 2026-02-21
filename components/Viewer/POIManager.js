@@ -224,6 +224,7 @@ export class POIManager {
                 initialize() {
                     this.camera = this.app.root.findByName('Camera');
                     this.vec = new pc.Vec3();
+                    this.currentOpacity = 1.0;
                 }
                 update() {
                     if (this.camera) {
@@ -236,6 +237,31 @@ export class POIManager {
                         let s = Math.max(0.4, dist * 0.06);
                         s = Math.min(s, 6.0); // Max cap
                         this.entity.setLocalScale(s, s, s);
+
+                        // Depth Occlusion Testing
+                        if (this.app.raycastSplat) {
+                            const start = this.camera.getPosition();
+                            const end = this.entity.getPosition();
+                            const totalDist = start.distance(end);
+
+                            const hitPoint = this.app.raycastSplat(start, end);
+                            let targetOpacity = 1.0;
+
+                            if (hitPoint) {
+                                const hitDist = start.distance(hitPoint);
+                                // If the wall is closer than the POI, dim it
+                                if (hitDist < totalDist - 0.4) {
+                                    targetOpacity = 0.2;
+                                }
+                            }
+
+                            // Smooth interpolate opacity
+                            if (this.entity.render && this.entity.render.material) {
+                                this.currentOpacity = pc.math.lerp(this.currentOpacity, targetOpacity, 0.1);
+                                this.entity.render.material.opacity = this.currentOpacity;
+                                this.entity.render.material.update();
+                            }
+                        }
                     }
                 }
             };
@@ -296,6 +322,22 @@ export class POIManager {
             const dist = new pc.Vec3().sub2(position, this.camera.getPosition()).length();
             const s = Math.max(0.4, dist * 0.06);
             this.previewEntity.setLocalScale(s, s, s);
+
+            if (this.app.raycastSplat && this.previewEntity.render && this.previewEntity.render.material) {
+                const start = this.camera.getPosition();
+                const totalDist = start.distance(position);
+                const hitPoint = this.app.raycastSplat(start, position);
+                let targetOpacity = 0.8;
+
+                if (hitPoint) {
+                    const hitDist = start.distance(hitPoint);
+                    if (hitDist < totalDist - 0.4) {
+                        targetOpacity = 0.2;
+                    }
+                }
+                this.previewEntity.render.material.opacity = targetOpacity;
+                this.previewEntity.render.material.update();
+            }
         }
     }
 

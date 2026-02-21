@@ -1,18 +1,20 @@
 import { useState, useRef, useEffect } from 'react';
-import { Upload, MapPin, Play, Pause, List, Settings, HelpCircle, X } from 'lucide-react';
+import { MapPin, Play, Pause, Settings, X, ChevronLeft, HelpCircle } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 export default function Overlay({
-    onUpload, onSelectModel, models,
+    sceneData, onOpenSettings,
     pois, onAddPOI, onGoToPOI, onRemovePOI, onUpdatePOI, onStartPicking,
-    keyframes, onAddKeyframe, onClearKeyframes, onPlayTour, onStopTour,
+    keyframes, tours, activeTourId, onCreateTour, onSelectTour, onDeleteTour, onUpdateKeyframe,
+    onAddKeyframe, onClearKeyframes, onPlayTour, onStopTour,
     hoveredPoi, onSetEditingPOI
 }) {
-    const fileInputRef = useRef(null);
-    const [activeTab, setActiveTab] = useState('models'); // 'models' | 'pois' | 'tour'
+    const router = useRouter();
+    const [activeTab, setActiveTab] = useState('pois'); // 'pois' | 'tour'
     const [showAddPOI, setShowAddPOI] = useState(false);
-    const [showHelp, setShowHelp] = useState(false);
     const [poiForm, setPoiForm] = useState({ id: null, name: '', description: '', isNew: false });
     const [playMode, setPlayMode] = useState('loop');
+    const [showHelp, setShowHelp] = useState(false);
 
     useEffect(() => {
         if (onSetEditingPOI) {
@@ -33,12 +35,11 @@ export default function Overlay({
     // Actually, asking the user to check console is unreliable.
     // Let's add a small debug info box at bottom left.
 
-    const handleFileChange = (e) => {
-        const file = e.target.files[0];
-        if (file && onUpload) {
-            onUpload(file);
-        }
-    };
+    // We can hook into window events here too for UI feedback if we wanted,
+    // but the controls are in canvas. Let's just trust the console log
+    // or add a transparent overlay that passes through but shows info?
+    // Actually, asking the user to check console is unreliable.
+    // Let's add a small debug info box at bottom left.
 
     const [pickedPoint, setPickedPoint] = useState(null);
 
@@ -76,81 +77,24 @@ export default function Overlay({
                 alignItems: 'center',
                 justifyContent: 'space-between',
                 color: 'white',
-                width: 'fit-content'
+                width: 'fit-content',
+                gap: '20px'
             }}>
-                <h1 style={{ fontSize: '1.2rem', fontWeight: '600', marginRight: '20px' }}>3DGS Viewer</h1>
+                <div style={{ display: 'flex', alignItems: 'center', gap: '15px' }}>
+                    <button onClick={() => router.push('/dashboard')} style={{ ...btnStyle, background: 'rgba(255,255,255,0.1)', padding: '8px' }}>
+                        <ChevronLeft size={20} /> Dashboard
+                    </button>
+                    <h1 style={{ fontSize: '1.2rem', fontWeight: '600', margin: 0 }}>
+                        {sceneData ? sceneData.title : 'Loading...'}
+                    </h1>
+                </div>
+
                 <div style={{ display: 'flex', gap: '10px' }}>
-                    <button onClick={() => setShowHelp(true)} style={{ ...btnStyle, background: 'transparent', padding: '8px' }}>
-                        <HelpCircle size={20} />
+                    <button onClick={onOpenSettings} style={{ ...btnStyle, background: 'var(--accent)' }}>
+                        <Settings size={18} /> Settings
                     </button>
-                    <button onClick={() => fileInputRef.current?.click()} style={btnStyle}>
-                        <Upload size={18} /> Upload .sog/.ply
-                    </button>
-                    <input
-                        type="file"
-                        ref={fileInputRef}
-                        onChange={handleFileChange}
-                        accept=".ply,.sog"
-                        style={{ display: 'none' }}
-                    />
                 </div>
             </div>
-
-            {/* Help Modal */}
-            {showHelp && (
-                <div style={{
-                    position: 'fixed',
-                    top: 0,
-                    left: 0,
-                    width: '100vw',
-                    height: '100vh',
-                    background: 'rgba(0,0,0,0.6)',
-                    backdropFilter: 'blur(5px)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    zIndex: 1000,
-                    pointerEvents: 'auto'
-                }}>
-                    <div style={{
-                        background: '#1a1a1a',
-                        border: '1px solid var(--glass-border)',
-                        borderRadius: '12px',
-                        padding: '30px',
-                        width: '90%',
-                        maxWidth: '500px',
-                        position: 'relative',
-                        color: 'white'
-                    }}>
-                        <button
-                            onClick={() => setShowHelp(false)}
-                            style={{ position: 'absolute', top: '15px', right: '15px', background: 'transparent', border: 'none', color: 'white', cursor: 'pointer' }}
-                        >
-                            <X size={20} />
-                        </button>
-                        <h2 style={{ fontSize: '1.5rem', marginBottom: '20px' }}>Controls</h2>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
-                            <div>
-                                <h3 style={{ fontSize: '1.1rem', color: 'var(--accent)', marginBottom: '5px' }}>Navigation</h3>
-                                <ul style={{ paddingLeft: '20px', opacity: 0.8, fontSize: '0.9rem' }}>
-                                    <li><strong>Rotate:</strong> Left Click + Drag</li>
-                                    <li><strong>Pan:</strong> Right Click + Drag (or Shift + Left Click)</li>
-                                    <li><strong>Zoom:</strong> Mouse Wheel</li>
-                                    <li><strong>Fly:</strong> WASD + Q/E (Shift to sprint)</li>
-                                </ul>
-                            </div>
-                            <div>
-                                <h3 style={{ fontSize: '1.1rem', color: 'var(--accent)', marginBottom: '5px' }}>Points of Interest (POIs)</h3>
-                                <p style={{ opacity: 0.8, fontSize: '0.9rem' }}>Navigate to a view, then go to the "POIs" tab and click "+ Add Current View" to save it.</p>
-                            </div>
-                            <div>
-                                <h3 style={{ fontSize: '1.1rem', color: 'var(--accent)', marginBottom: '5px' }}>Tours</h3>
-                                <p style={{ opacity: 0.8, fontSize: '0.9rem' }}>Record keyframes in the "Tour" tab to create automated camera paths. Choose Loop, Boomerang, or Linear modes.</p>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            )}
 
             {/* Debug Info (Temporary) */}
             <div style={{
@@ -182,35 +126,27 @@ export default function Overlay({
             }}>
                 {/* Tabs */}
                 <div style={{ display: 'flex', borderBottom: '1px solid var(--glass-border)' }}>
-                    <TabButton active={activeTab === 'models'} onClick={() => setActiveTab('models')} icon={<List size={16} />} label="Models" />
                     <TabButton active={activeTab === 'pois'} onClick={() => setActiveTab('pois')} icon={<MapPin size={16} />} label="POIs" />
                     <TabButton active={activeTab === 'tour'} onClick={() => setActiveTab('tour')} icon={<Play size={16} />} label="Tour" />
                 </div>
 
                 {/* Content */}
-                <div style={{ flex: 1, overflowY: 'auto', padding: '15px' }}>
-                    {activeTab === 'models' && (
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            {models.length === 0 && <p style={{ opacity: 0.5, fontSize: '0.9rem' }}>No models loaded.</p>}
-                            {models.map((m, i) => (
-                                <div key={i} onClick={() => onSelectModel(m)} style={itemStyle}>
-                                    <span style={{ fontWeight: 500 }}>{m.name}</span>
-                                    <span style={{ fontSize: '0.8rem', opacity: 0.7 }}>{m.size}</span>
-                                </div>
-                            ))}
-                        </div>
-                    )}
+                <div style={{ flex: 1, overflowY: 'auto', padding: '15px', paddingBottom: '50px' }}>
                     {activeTab === 'pois' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                             {!showAddPOI ? (
                                 <>
                                     <div style={{ display: 'flex', gap: '5px' }}>
-                                        <button onClick={() => {
-                                            const newPoi = onAddPOI("New Point", "");
-                                            if (newPoi) {
-                                                setPickedPoint(null);
-                                                setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '', isNew: true });
-                                                setShowAddPOI(true);
+                                        <button onClick={async () => {
+                                            try {
+                                                const newPoi = await onAddPOI("New Point", "");
+                                                if (newPoi) {
+                                                    setPickedPoint(null);
+                                                    setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '', isNew: true });
+                                                    setShowAddPOI(true);
+                                                }
+                                            } catch (e) {
+                                                console.error(e);
                                             }
                                         }} style={{ ...btnStyle, flex: 1, justifyContent: 'center', background: 'var(--accent)' }}>
                                             + Capture View
@@ -218,13 +154,16 @@ export default function Overlay({
                                         <button onClick={() => {
                                             // Start Picking
                                             if (onStartPicking) {
-                                                onStartPicking((point) => {
-                                                    // Instant Create for Real-time preview
-                                                    const newPoi = onAddPOI("New Point", "", point);
-                                                    if (newPoi) {
-                                                        setPickedPoint(null);
-                                                        setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '', isNew: true });
-                                                        setShowAddPOI(true);
+                                                onStartPicking(async (point) => {
+                                                    try {
+                                                        const newPoi = await onAddPOI("New Point", "", point);
+                                                        if (newPoi) {
+                                                            setPickedPoint(null);
+                                                            setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '', isNew: true });
+                                                            setShowAddPOI(true);
+                                                        }
+                                                    } catch (e) {
+                                                        console.error(e);
                                                     }
                                                 });
                                             }
@@ -311,55 +250,123 @@ export default function Overlay({
                     )}
                     {activeTab === 'tour' && (
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '15px' }}>
+                            {/* Tour Management */}
                             <div style={{ display: 'flex', gap: '5px' }}>
-                                <button onClick={onAddKeyframe} style={{ ...btnStyle, flex: 1, background: 'var(--accent)', justifyContent: 'center' }}>
-                                    + Add Keyframe
-                                </button>
-                                <button onClick={onClearKeyframes} style={{ ...btnStyle, background: 'rgba(255, 50, 50, 0.2)', color: '#ff6b6b' }}>
-                                    Clear
-                                </button>
+                                <select
+                                    value={activeTourId || ''}
+                                    onChange={(e) => onSelectTour(e.target.value)}
+                                    style={{ ...inputStyle, flex: 1, padding: '6px' }}
+                                >
+                                    <option value="" disabled>Select a Tour...</option>
+                                    {tours && tours.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
+                                </select>
+                                <button onClick={() => {
+                                    const name = prompt('Enter new tour name:');
+                                    if (name) onCreateTour(name);
+                                }} style={{ ...btnStyle, padding: '6px 10px' }} title="Create New Tour">+</button>
+                                {activeTourId && (
+                                    <button onClick={() => {
+                                        if (confirm('Delete this tour?')) onDeleteTour(activeTourId);
+                                    }} style={{ ...btnStyle, padding: '6px 10px', color: '#ff6b6b' }} title="Delete Tour">
+                                        <X size={14} />
+                                    </button>
+                                )}
                             </div>
 
-                            <div style={{ maxHeight: '150px', overflowY: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: '6px', padding: '10px' }}>
-                                <p style={{ fontSize: '0.8rem', opacity: 0.7, marginBottom: '8px' }}>Keyframes: {keyframes ? keyframes.length : 0}</p>
-                                {keyframes && keyframes.map((k, i) => (
-                                    <div key={i} style={{ padding: '4px 0', fontSize: '0.8rem', borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                                        Keyframe {i + 1} ({k.duration}s)
-                                    </div>
-                                ))}
-                            </div>
-
-                            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                                <label style={{ fontSize: '0.8rem', opacity: 0.8 }}>Playback Mode</label>
-                                <div style={{ display: 'flex', gap: '5px' }}>
-                                    {['loop', 'boomerang', 'linear'].map(mode => (
-                                        <button
-                                            key={mode}
-                                            onClick={() => setPlayMode(mode)}
-                                            style={{
-                                                ...btnStyle,
-                                                flex: 1,
-                                                fontSize: '0.8rem',
-                                                background: playMode === mode ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.05)',
-                                                justifyContent: 'center'
-                                            }}
-                                        >
-                                            {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                            {activeTourId ? (
+                                <>
+                                    <div style={{ display: 'flex', gap: '5px' }}>
+                                        <button onClick={onAddKeyframe} style={{ ...btnStyle, flex: 1, background: 'var(--accent)', justifyContent: 'center' }}>
+                                            + Add Keyframe
                                         </button>
-                                    ))}
-                                </div>
-                            </div>
+                                        <button onClick={onClearKeyframes} style={{ ...btnStyle, background: 'rgba(255, 50, 50, 0.2)', color: '#ff6b6b' }}>
+                                            Clear
+                                        </button>
+                                    </div>
 
-                            <div style={{ display: 'flex', gap: '5px', marginTop: '10px' }}>
-                                <button onClick={() => onPlayTour(playMode)} style={{ ...btnStyle, flex: 1, background: '#10b981', justifyContent: 'center' }}>
-                                    <Play size={16} /> Play
-                                </button>
-                                <button onClick={onStopTour} style={{ ...btnStyle, flex: 1, background: '#ef4444', justifyContent: 'center' }}>
-                                    <Pause size={16} /> Stop
-                                </button>
-                            </div>
+                                    <div style={{ maxHeight: '250px', overflowY: 'auto', background: 'rgba(0,0,0,0.2)', borderRadius: '6px', padding: '10px' }}>
+                                        <p style={{ fontSize: '0.8rem', opacity: 0.7, marginBottom: '8px' }}>Keyframes: {keyframes ? keyframes.length : 0}</p>
+                                        {keyframes && keyframes.map((k, i) => (
+                                            <div key={i} style={{ padding: '10px 4px', fontSize: '0.8rem', borderBottom: '1px solid rgba(255,255,255,0.05)', display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                                <div style={{ fontWeight: 'bold' }}>Keyframe {i + 1}</div>
+                                                <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                    <label style={{ width: '50px', opacity: 0.7 }}>Travel:</label>
+                                                    <input type="number" step="0.5" min="0.1" value={k.duration} onChange={(e) => onUpdateKeyframe(i, { duration: parseFloat(e.target.value) || 0.1 })} style={{ ...inputStyle, padding: '4px', width: '60px' }} /> s
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                    <label style={{ width: '50px', opacity: 0.7 }}>Pause:</label>
+                                                    <input type="number" step="0.5" min="0" value={k.pause || 0} onChange={(e) => onUpdateKeyframe(i, { pause: parseFloat(e.target.value) || 0 })} style={{ ...inputStyle, padding: '4px', width: '60px' }} /> s
+                                                </div>
+                                                <div style={{ display: 'flex', gap: '5px', alignItems: 'center' }}>
+                                                    <label style={{ width: '50px', opacity: 0.7 }}>Ease:</label>
+                                                    <select value={k.easing || 'easeInOut'} onChange={(e) => onUpdateKeyframe(i, { easing: e.target.value })} style={{ ...inputStyle, padding: '4px', flex: 1 }}>
+                                                        <option value="linear">Linear</option>
+                                                        <option value="easeIn">Ease In</option>
+                                                        <option value="easeOut">Ease Out</option>
+                                                        <option value="easeInOut">Ease In-Out</option>
+                                                    </select>
+                                                </div>
+                                            </div>
+                                        ))}
+                                    </div>
+
+                                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                                        <label style={{ fontSize: '0.8rem', opacity: 0.8 }}>Playback Mode</label>
+                                        <div style={{ display: 'flex', gap: '5px' }}>
+                                            {['loop', 'boomerang', 'linear'].map(mode => (
+                                                <button
+                                                    key={mode}
+                                                    onClick={() => setPlayMode(mode)}
+                                                    style={{
+                                                        ...btnStyle,
+                                                        flex: 1,
+                                                        fontSize: '0.8rem',
+                                                        background: playMode === mode ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.05)',
+                                                        justifyContent: 'center'
+                                                    }}
+                                                >
+                                                    {mode.charAt(0).toUpperCase() + mode.slice(1)}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </div>
+
+                                    <div style={{ display: 'flex', gap: '5px', marginTop: '10px' }}>
+                                        <button onClick={() => onPlayTour(playMode)} style={{ ...btnStyle, flex: 1, background: '#10b981', justifyContent: 'center' }}>
+                                            <Play size={16} /> Play
+                                        </button>
+                                        <button onClick={onStopTour} style={{ ...btnStyle, flex: 1, background: '#ef4444', justifyContent: 'center' }}>
+                                            <Pause size={16} /> Stop
+                                        </button>
+                                    </div>
+                                </>
+                            ) : (
+                                <div style={{ textAlign: 'center', opacity: 0.6, fontSize: '0.9rem', padding: '20px 0' }}>
+                                    Select or create a Tour to begin.
+                                </div>
+                            )}
                         </div>
                     )}
+                </div>
+
+                {/* Help Popover & Button */}
+                <div style={{ position: 'absolute', bottom: '10px', right: '10px', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', zIndex: 50 }}>
+                    {showHelp && (
+                        <div style={{ marginBottom: '10px', width: '260px', padding: '15px', background: 'rgba(20, 20, 25, 0.95)', border: '1px solid rgba(255, 255, 255, 0.1)', borderRadius: '12px', fontSize: '0.85rem', lineHeight: '1.5', boxShadow: '0 10px 30px rgba(0,0,0,0.5)', backdropFilter: 'blur(10px)' }}>
+                            <div style={{ fontWeight: 600, marginBottom: '8px', color: 'var(--accent, #3b82f6)' }}>Editor Guide</div>
+                            <ul style={{ margin: 0, paddingLeft: '15px', display: 'flex', flexDirection: 'column', gap: '6px', color: 'rgba(255,255,255,0.8)' }}>
+                                <li><strong>Navigation:</strong> Drag to rotate, Scroll to zoom, <kbd style={kbdStyle}>W</kbd><kbd style={kbdStyle}>A</kbd><kbd style={kbdStyle}>S</kbd><kbd style={kbdStyle}>D</kbd> to fly.</li>
+                                <li><strong>POIs:</strong> Move camera to view and hit "Capture View", or "Pick Scene" to click on a 3D point.</li>
+                                <li><strong>Tours:</strong> Build a cinematic path by dropping keyframes at each camera angle.</li>
+                            </ul>
+                        </div>
+                    )}
+                    <button
+                        onClick={() => setShowHelp(!showHelp)}
+                        style={{ background: showHelp ? 'var(--accent, #3b82f6)' : 'rgba(255,255,255,0.1)', border: 'none', color: 'white', width: '36px', height: '36px', borderRadius: '50%', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', transition: 'all 0.2s', boxShadow: '0 4px 12px rgba(0,0,0,0.2)' }}
+                    >
+                        {showHelp ? <X size={18} /> : <HelpCircle size={18} />}
+                    </button>
                 </div>
             </div>
 
@@ -431,6 +438,14 @@ const inputStyle = {
     color: 'white',
     width: '100%',
     fontFamily: 'inherit'
+};
+
+const kbdStyle = {
+    background: 'rgba(255,255,255,0.2)',
+    padding: '1px 4px',
+    borderRadius: '4px',
+    margin: '0 2px',
+    fontSize: '0.7rem'
 };
 
 function TabButton({ active, onClick, icon, label }) {

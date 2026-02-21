@@ -49,6 +49,9 @@ export function registerOrbitCamera() {
             window.addEventListener('keydown', this.onKeyDown);
             window.addEventListener('keyup', this.onKeyUp);
 
+            this.onVisibilityChange = this.onVisibilityChange.bind(this);
+            window.addEventListener('visibilitychange', this.onVisibilityChange);
+
             this.updateCamera();
         }
 
@@ -61,6 +64,16 @@ export function registerOrbitCamera() {
             window.removeEventListener('touchmove', this.onTouchMove);
             window.removeEventListener('keydown', this.onKeyDown);
             window.removeEventListener('keyup', this.onKeyUp);
+            window.removeEventListener('visibilitychange', this.onVisibilityChange);
+        }
+
+        onVisibilityChange() {
+            if (document.hidden) {
+                // When hiding, we might be mid-move. Forcibly clear movement states so it doesn't fly away.
+                this.keys = { w: false, a: false, s: false, d: false, q: false, e: false, shift: false };
+                this.isDragging = false;
+                this.isPanning = false;
+            }
         }
 
         onKeyDown(e) {
@@ -101,12 +114,13 @@ export function registerOrbitCamera() {
             if (this.keys.q) moveY -= 1; // Down
 
             if (moveX !== 0 || moveZ !== 0 || moveY !== 0) {
-                const rot = this.entity.getRotation();
-                // Flatten movement vectors if we want "FPS" style, but for Drone we usually want view-relative
-                // Let's do view-relative (FLY)
+                // Cap the DT to a maximum of 0.1 seconds. 
+                // If a user alt-tabs or the browser lags, dt could become 5.0 seconds. 
+                // Applying 5.0s of continuous movement instantly would teleport and "reset" the scene.
+                const safeDt = Math.min(dt, 0.1);
 
                 const currentSpeed = this.keys.shift ? this.moveSpeed * this.sprintMultiplier : this.moveSpeed;
-                const speed = currentSpeed * dt;
+                const speed = currentSpeed * safeDt;
 
                 // Explicitly break chains and use manual math for 100% safety
                 const fwd = new pc.Vec3();
@@ -139,8 +153,8 @@ export function registerOrbitCamera() {
         }
 
         onMouseDown(e) {
-            // Filter out interactions with UI
-            if (e.target.closest('button') || e.target.closest('input')) return;
+            // ONLY start interacting if clicking exactly on the Canvas
+            if (e.target.tagName !== 'CANVAS') return;
 
             if (e.button === 0) {
                 this.isDragging = true; // Left click orbit
@@ -190,6 +204,9 @@ export function registerOrbitCamera() {
         }
 
         onMouseWheel(e) {
+            // Don't capture scroll if interacting with menus/overlays
+            if (e.target.tagName !== 'CANVAS' && !e.target.closest('canvas')) return;
+
             this.interruptTransition();
             this.distance += e.deltaY * 0.01 * this.distanceSensitivity * this.distance;
             this.distance = Math.max(0.1, this.distance);
@@ -198,6 +215,7 @@ export function registerOrbitCamera() {
         }
 
         onTouchStart(e) {
+            if (e.target.tagName !== 'CANVAS') return;
             const touch = e.touches[0];
             this.lastTouchPoint.set(touch.clientX, touch.clientY);
         }

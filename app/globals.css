@@ -3,8 +3,9 @@
   --text-color: #ffffff;
   --primary: #ffffff;
   --accent: #3b82f6;
-  --glass-bg: rgba(255, 255, 255, 0.05);
-  --glass-border: rgba(255, 255, 255, 0.1);
+  --glass-bg: rgba(15, 15, 18, 0.85);
+  /* Darker and less transparent */
+  --glass-border: rgba(255, 255, 255, 0.2);
   --font-family: 'Inter', system-ui, sans-serif;
 }
 
@@ -18,7 +19,8 @@ body {
   background-color: var(--bg-color);
   color: var(--text-color);
   font-family: var(--font-family);
-  overflow: hidden; /* Prevent scroll on 3D viewer */
+  overflow: hidden;
+  /* Prevent scroll on 3D viewer */
 }
 
 a {
