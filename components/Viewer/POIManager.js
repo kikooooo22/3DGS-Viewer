@@ -377,14 +377,21 @@ export class POIManager {
                 this.hoveredEntity.material.emissive = new pc.Color(1, 1, 1);
                 this.hoveredEntity.material.update();
 
-                if (this.onHoverChange) {
+                // Send hover state change to UI only if we are not editing
+                if (this.onHoverChange && !this.editingPoiId) {
                     this.onHoverChange(hitPoi.data, { x: e.x, y: e.y });
                 }
             } else {
-                if (this.onHoverChange) this.onHoverChange(null, null);
+                // Clear hover state from UI only if we are not editing
+                if (this.onHoverChange && !this.editingPoiId) {
+                    this.onHoverChange(null, null);
+                }
             }
-        } else if (hitPoi && this.onHoverChange) {
-            this.onHoverChange(hitPoi.data, { x: e.x, y: e.y });
+        } else if (hitPoi) {
+            // Continually update screen coordinates of hover
+            if (this.onHoverChange && !this.editingPoiId) {
+                this.onHoverChange(hitPoi.data, { x: e.x, y: e.y });
+            }
         }
     }
 

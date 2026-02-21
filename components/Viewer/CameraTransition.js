@@ -57,6 +57,16 @@ export function registerCameraTransition() {
             this.timer = 0;
             this.isTransitioning = true;
         }
+
+        interrupt() {
+            if (this.isTransitioning) {
+                this.isTransitioning = false;
+                // Sync OrbitCamera immediately
+                if (this.entity.script && this.entity.script.orbitCamera) {
+                    this.entity.script.orbitCamera.syncFromView();
+                }
+            }
+        }
     };
 
     pc.registerScript(CameraTransition, 'cameraTransition');

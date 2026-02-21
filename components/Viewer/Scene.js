@@ -530,12 +530,18 @@ const Scene = forwardRef((props, ref) => {
                     poiManagerRef.current.updatePreview(hitPoint);
                 }
 
-                // Show Tooltip
-                if (props.onHoverPOI) {
+                // Show Tooltip for picking (only if NOT currently editing something else)
+                if (props.onHoverPOI && (!poiManagerRef.current || !poiManagerRef.current.editingPoiId)) {
                     props.onHoverPOI({ name: "New POI", description: "Click to set location" }, { x: e.x, y: e.y });
                 }
             } else {
-                if (poiManagerRef.current) poiManagerRef.current.hidePreview();
+                if (poiManagerRef.current && poiManagerRef.current.hidePreview) {
+                    poiManagerRef.current.hidePreview();
+                    // Don't clear a tooltip if we're actively editing a POI
+                    if (props.onHoverPOI && !poiManagerRef.current.editingPoiId) {
+                        props.onHoverPOI(null, null);
+                    }
+                }
             }
         });
 

@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Upload, MapPin, Play, Pause, List, Settings, HelpCircle, X } from 'lucide-react';
 
 export default function Overlay({
@@ -11,8 +11,18 @@ export default function Overlay({
     const [activeTab, setActiveTab] = useState('models'); // 'models' | 'pois' | 'tour'
     const [showAddPOI, setShowAddPOI] = useState(false);
     const [showHelp, setShowHelp] = useState(false);
-    const [poiForm, setPoiForm] = useState({ name: '', description: '' });
+    const [poiForm, setPoiForm] = useState({ id: null, name: '', description: '', isNew: false });
     const [playMode, setPlayMode] = useState('loop');
+
+    useEffect(() => {
+        if (onSetEditingPOI) {
+            if (showAddPOI && poiForm.id) {
+                onSetEditingPOI(poiForm.id);
+            } else {
+                onSetEditingPOI(null);
+            }
+        }
+    }, [showAddPOI, poiForm.id, onSetEditingPOI]);
 
     // Simple debug State (could be passed prop but let's keep it simple)
     const [debugInfo, setDebugInfo] = useState({ x: 0, y: 0, dragging: false });
@@ -196,9 +206,12 @@ export default function Overlay({
                                 <>
                                     <div style={{ display: 'flex', gap: '5px' }}>
                                         <button onClick={() => {
-                                            setPoiForm({ id: null, name: '', description: '' });
-                                            setPickedPoint(null);
-                                            setShowAddPOI(true);
+                                            const newPoi = onAddPOI("New Point", "");
+                                            if (newPoi) {
+                                                setPickedPoint(null);
+                                                setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '', isNew: true });
+                                                setShowAddPOI(true);
+                                            }
                                         }} style={{ ...btnStyle, flex: 1, justifyContent: 'center', background: 'var(--accent)' }}>
                                             + Capture View
                                         </button>
@@ -210,7 +223,7 @@ export default function Overlay({
                                                     const newPoi = onAddPOI("New Point", "", point);
                                                     if (newPoi) {
                                                         setPickedPoint(null);
-                                                        setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '' });
+                                                        setPoiForm({ id: newPoi.data.id, name: newPoi.data.name, description: '', isNew: true });
                                                         setShowAddPOI(true);
                                                     }
                                                 });
@@ -231,7 +244,7 @@ export default function Overlay({
                                                     <button onClick={(e) => {
                                                         e.stopPropagation();
                                                         onGoToPOI(p);
-                                                        setPoiForm({ id: p.data.id, name: p.data.name, description: p.data.description || '' });
+                                                        setPoiForm({ id: p.data.id, name: p.data.name, description: p.data.description || '', isNew: false });
                                                         setShowAddPOI(true);
                                                     }} style={{ background: 'transparent', border: 'none', color: 'rgba(255,255,255,0.7)', cursor: 'pointer', padding: '4px' }}>
                                                         <Settings size={14} />
@@ -278,31 +291,17 @@ export default function Overlay({
                                     />
                                     <div style={{ display: 'flex', gap: '5px' }}>
                                         <button onClick={() => {
-                                            // Already updated in real-time
-                                            if (!poiForm.id && pickedPoint) {
-                                                // Fallback for non-instant creation if somehow we got here without ID
-                                                onAddPOI(poiForm.name, poiForm.description, pickedPoint);
-                                            }
-                                            setPoiForm({ id: null, name: '', description: '' });
+                                            setPoiForm({ id: null, name: '', description: '', isNew: false });
                                             setPickedPoint(null);
                                             setShowAddPOI(false);
                                         }} style={{ ...btnStyle, flex: 1, background: 'var(--accent)', justifyContent: 'center' }}>
                                             Done
                                         </button>
                                         <button onClick={() => {
-                                            // If we were creating a new point (via pick), cancel deletes it
-                                            if (poiForm.id && onRemovePOI) {
-                                                // Check if it was "just created"? 
-                                                // For simplicity, "Cancel" while editing removes it if it was a "New Point" flow?
-                                                // Or maybe just "Cancel" discards changes? 
-                                                // If we updated in real-time, "Discard Changes" is hard without history.
-                                                // Let's assume Cancel = Delete Draft if it was a new picking action.
-                                                // But here we don't know if it was picking or editing existing.
-                                                // We can check if name is default "New Point".
-                                                // Or just let user manage it.
-                                                // BETTER: Just hide form. User can delete manually.
+                                            if (poiForm.isNew && poiForm.id && onRemovePOI) {
+                                                onRemovePOI(poiForm.id);
                                             }
-                                            setPoiForm({ id: null, name: '', description: '' });
+                                            setPoiForm({ id: null, name: '', description: '', isNew: false });
                                             setShowAddPOI(false);
                                         }} style={{ ...btnStyle, flex: 1, justifyContent: 'center' }}>Back</button>
                                     </div>

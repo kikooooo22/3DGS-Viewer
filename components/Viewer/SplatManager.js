@@ -4,6 +4,7 @@ export class SplatManager {
     constructor(app) {
         this.app = app;
         this.splatEntity = null;
+        this.loadIdCounter = 0;
     }
 
     async loadModel(url, type) {
@@ -12,6 +13,8 @@ export class SplatManager {
             this.splatEntity.destroy();
             this.splatEntity = null;
         }
+
+        const currentLoadId = ++this.loadIdCounter;
 
         return new Promise((resolve, reject) => {
             let assetType = 'gsplat';
@@ -34,6 +37,11 @@ export class SplatManager {
             this.app.assets.add(asset);
 
             asset.ready(() => {
+                // Ignore if a newer load has started
+                if (currentLoadId !== this.loadIdCounter) {
+                    return resolve(null); // Just resolve null silently 
+                }
+
                 const entity = new pc.Entity('SplatModel');
 
                 entity.addComponent('gsplat', {
@@ -73,6 +81,12 @@ export class SplatManager {
                     type: 'box',
                     halfExtents: halfExtents,
                     center: center
+                });
+
+                entity.addComponent('rigidbody', {
+                    type: 'static',
+                    friction: 0.5,
+                    restitution: 0.5
                 });
 
                 // Helper to frame the model

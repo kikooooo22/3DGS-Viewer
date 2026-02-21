@@ -9,6 +9,34 @@ export class TourManager {
         this.currentKeyframeIndex = 0;
         this.mode = 'loop'; // 'loop', 'boomerang', 'linear'
         this.boomerangDirection = 1; // 1 for forward, -1 for backward
+        this.tourScript = null;
+
+        this.initUpdateLoop();
+    }
+
+    initUpdateLoop() {
+        const TourScript = class extends pc.ScriptType {
+            update(dt) {
+                if (this.manager && this.manager.isPlaying && this.manager.isWaiting) {
+                    this.manager.waitTimer -= dt;
+                    if (this.manager.waitTimer <= 0) {
+                        this.manager.isWaiting = false;
+                        this.manager.moveToNextKeyframe();
+                    }
+                }
+            }
+        };
+
+        if (!this.app.scripts.has('tourScript')) {
+            pc.registerScript(TourScript, 'tourScript');
+        }
+
+        if (!this.camera.script) {
+            this.camera.addComponent('script');
+        }
+
+        this.tourScript = this.camera.script.create('tourScript');
+        this.tourScript.manager = this;
     }
 
     addKeyframe(position, rotation, duration = 2.0) {
@@ -39,6 +67,7 @@ export class TourManager {
 
     stop() {
         this.isPlaying = false;
+        this.isWaiting = false;
         // Stop camera transition
         if (this.camera.script.cameraTransition) {
             this.camera.script.cameraTransition.isTransitioning = false;
@@ -89,16 +118,9 @@ export class TourManager {
             // duration is defined in target keyframe (time to reach it)
             this.camera.script.cameraTransition.moveTo(targetKF.position, targetKF.rotation, targetKF.duration);
 
-            // Hacky way to hook into completion: override or listen to a custom event
-            // Setup a timeout for now, or check in update loop.
-            // Better: update loop in TourManager or CameraTransition callbacks.
-
-            // Let's use a timeout for simplicity in this prototype.
-            // Real implementaton should use update(dt)
-            setTimeout(() => {
-                this.currentKeyframeIndex = nextIndex;
-                this.moveToNextKeyframe();
-            }, targetKF.duration * 1000);
+            this.currentKeyframeIndex = nextIndex;
+            this.isWaiting = true;
+            this.waitTimer = targetKF.duration;
         }
     }
 }

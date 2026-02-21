@@ -21,6 +21,10 @@ export function registerOrbitCamera() {
             window.addEventListener('mousedown', this.onMouseDown);
             window.addEventListener('mousemove', this.onMouseMove);
             window.addEventListener('mouseup', this.onMouseUp);
+            // Prevent context menu on right click to allow dragging ONLY ON CANVAS
+            window.addEventListener('contextmenu', e => {
+                if (e.target.tagName === 'CANVAS') e.preventDefault()
+            });
             window.addEventListener('wheel', this.onMouseWheel, { passive: false });
 
             // Touch
@@ -31,6 +35,7 @@ export function registerOrbitCamera() {
 
             this.lastTouchPoint = new pc.Vec2();
             this.isDragging = false;
+            this.isPanning = false; // For right/middle click pan
             this.lastX = 0;
             this.lastY = 0;
 
@@ -63,7 +68,10 @@ export function registerOrbitCamera() {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
 
             const key = e.key.toLowerCase();
-            if (this.keys.hasOwnProperty(key)) this.keys[key] = true;
+            if (this.keys.hasOwnProperty(key)) {
+                this.keys[key] = true;
+                this.interruptTransition();
+            }
             if (e.key === 'Shift') this.keys.shift = true;
         }
 
@@ -71,6 +79,12 @@ export function registerOrbitCamera() {
             const key = e.key.toLowerCase();
             if (this.keys.hasOwnProperty(key)) this.keys[key] = false;
             if (e.key === 'Shift') this.keys.shift = false;
+        }
+
+        interruptTransition() {
+            if (this.entity.script && this.entity.script.cameraTransition) {
+                this.entity.script.cameraTransition.interrupt();
+            }
         }
 
         update(dt) {
@@ -127,32 +141,56 @@ export function registerOrbitCamera() {
         onMouseDown(e) {
             // Filter out interactions with UI
             if (e.target.closest('button') || e.target.closest('input')) return;
-            this.isDragging = true;
+
+            if (e.button === 0) {
+                this.isDragging = true; // Left click orbit
+            } else if (e.button === 1 || e.button === 2) {
+                this.isPanning = true; // Middle or Right click pan
+            }
+
             this.lastX = e.clientX;
             this.lastY = e.clientY;
         }
 
-        onMouseUp() {
-            this.isDragging = false;
+        onMouseUp(e) {
+            if (e.button === 0) this.isDragging = false;
+            if (e.button === 1 || e.button === 2) this.isPanning = false;
         }
 
         onMouseMove(e) {
-            if (!this.isDragging) return;
+            if (!this.isDragging && !this.isPanning) return;
 
             const dx = e.clientX - this.lastX;
             const dy = e.clientY - this.lastY;
             this.lastX = e.clientX;
             this.lastY = e.clientY;
 
-            if (e.buttons === 1) {
+            if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
+                this.interruptTransition();
+            }
+
+            if (this.isDragging && e.buttons === 1) { // Left click: Orbit
                 this.pitch -= dy * this.orbitSensitivity;
                 this.yaw -= dx * this.orbitSensitivity;
                 this.pitch = Math.max(-90, Math.min(90, this.pitch));
+                this.updateCamera();
+            } else if (this.isPanning && (e.buttons === 4 || e.buttons === 2)) { // Mid/Right click: Pan
+                // Pan speed relative to distance
+                const panSpeed = this.distance * 0.002;
+
+                const right = new pc.Vec3();
+                right.copy(this.entity.right).scale(-dx * panSpeed);
+
+                const up = new pc.Vec3();
+                up.copy(this.entity.up).scale(dy * panSpeed);
+
+                this.target.add(right).add(up);
                 this.updateCamera();
             }
         }
 
         onMouseWheel(e) {
+            this.interruptTransition();
             this.distance += e.deltaY * 0.01 * this.distanceSensitivity * this.distance;
             this.distance = Math.max(0.1, this.distance);
             this.updateCamera();
@@ -169,6 +207,10 @@ export function registerOrbitCamera() {
             const dx = touch.clientX - this.lastTouchPoint.x;
             const dy = touch.clientY - this.lastTouchPoint.y;
             this.lastTouchPoint.set(touch.clientX, touch.clientY);
+
+            if (Math.abs(dx) > 0 || Math.abs(dy) > 0) {
+                this.interruptTransition();
+            }
 
             this.pitch -= dy * this.orbitSensitivity;
             this.yaw -= dx * this.orbitSensitivity;
@@ -210,37 +252,27 @@ export function registerOrbitCamera() {
 
         // Snap internal state to current camera transform (useful after external transition)
         syncFromView() {
-            // Calculate properties from current entity transform
-            const rot = this.entity.getRotation();
+            const forward = this.entity.forward;
+
+            // Calculate pitch and yaw from forward vector to guarantee pitch is in [-90, 90]
+            this.pitch = Math.asin(Math.max(-1, Math.min(1, forward.y))) * pc.math.RAD_TO_DEG;
+            this.yaw = Math.atan2(-forward.x, -forward.z) * pc.math.RAD_TO_DEG;
+
+            // Clamp pitch just to be safe
+            this.pitch = Math.max(-90, Math.min(90, this.pitch));
+
+            // Generate a clean rotation based on these clamped values
+            const rot = new pc.Quat().setFromEulerAngles(this.pitch, this.yaw, 0);
             const pos = this.entity.getPosition();
 
-            // Get Euler angles
-            const eulers = this.entity.getEulerAngles();
-            this.pitch = eulers.x;
-            this.yaw = eulers.y;
-
-            // Calculate a new target based on current forward and distance
-            // Target = Position + Forward * Distance (using safe math)
-            const forward = new pc.Vec3();
-            forward.copy(this.entity.forward);
-
-            const fwdScale = 1.0 * this.distance; // Positive distance for target in front? 
-            // Wtf: updateCamera does: pos = (0,0,dist) transformed + target.
-            // So Target is BEHIND camera if camera looks at target.
-            // Camera position = target + (back * dist).
-            // So Target = Camera Position - (Back * dist) = Camera Position + (Forward * dist)
-            // PlayCanvas forward is negative Z.
-
-            // Re-verify updateCamera logic:
-            // pos = (0,0,dist) -> transformed by rot -> relative pos
-            // worldPos = relativePos + target
-            // target = worldPos - relativePos
-
-            // Start with (0,0,this.distance)
+            // Set the target based on this clean orientation
             const relativePos = new pc.Vec3(0, 0, this.distance);
             rot.transformVector(relativePos, relativePos);
 
             this.target.copy(pos).sub(relativePos);
+
+            // Enforce the clean rotation back on the entity so its internal eulers match perfectly
+            this.entity.setRotation(rot);
         }
     };
 
